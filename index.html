@@ -54,7 +54,7 @@ function save() {
   if (cloud) {
     captureChanges(cloud);
     persistCloud(cloud);
-    if (cloud.pending.size) scheduleSync(cloud);
+    if (cloud.pending.size||cloud.clockQueue.length) scheduleSync(cloud);
   } else {
     writeLocal(key,state);
   }
@@ -108,7 +108,7 @@ function pick(date) {
   if(!date||!Number.isFinite(fromDate(date).getTime())) return;
   selected=date;
   filter='all';
-  if(!state.timer.end&&state.timer.left===state.timer.total) state.timer.taskId='';
+  if(!cloud&&!state.timer.end&&state.timer.left===state.timer.total) state.timer.taskId='';
   save();
   render();
 }
@@ -301,9 +301,10 @@ function startTimer() {
     try { audio ||= new AudioContext(); audio.resume().catch(()=>{}); } catch {}
   }
   if(timer.mode==='focus'&&!timer.targetDate) timer.targetDate=localDate();
+  if(timer.mode==='focus'&&!timer.sessionId) timer.sessionId=id();
   timer.end=Date.now()+timer.left;
   $('timerHint').textContent='';
-  save();
+  saveTimer();
   render();
 }
 function canReplace() {
@@ -323,7 +324,7 @@ function focusOn(task) {
 $('focusTask').onchange=event=>{
   state.timer.taskId=event.target.value;
   state.timer.taskTitle=event.target.selectedOptions[0]?.textContent;
-  save();
+  saveTimer();
 };
 $('modes').onclick=event=>{
   const mode=event.target.dataset.mode;
@@ -331,7 +332,7 @@ $('modes').onclick=event=>{
   if(!mode||mode===state.timer.mode||!canReplace()) return;
   state.timer={...freshTimer(mode,state.timer.taskId),taskTitle:state.timer.taskTitle};
   $('timerHint').textContent='';
-  save();
+  saveTimer();
   render();
 };
 $('start').onclick=()=>{
@@ -339,7 +340,7 @@ $('start').onclick=()=>{
   if(!state.timer.end) {startTimer();return;}
   state.timer.left=remaining();
   state.timer.end=null;
-  save();
+  saveTimer();
   render();
 };
 $('reset').onclick=()=>{
@@ -348,7 +349,7 @@ $('reset').onclick=()=>{
   const {mode,taskId,taskTitle}=state.timer;
   state.timer={...freshTimer(mode,taskId),taskTitle};
   $('timerHint').textContent='';
-  save();
+  saveTimer();
   render();
 };
 function chime() {
@@ -366,8 +367,10 @@ function reconcile() {
   const timer=state.timer;
   if(!timer.end||remaining()>0) return false;
   let next='focus';
+  let record=null;
   if(timer.mode==='focus') {
-    state.records.push({id:id(),date:timer.targetDate||localDate(new Date(timer.end)),taskId:timer.taskId,minutes:timer.total/60000});
+    record={id:timer.sessionId||('timer:'+timer.end),date:timer.targetDate||localDate(new Date(timer.end)),taskId:timer.taskId,minutes:timer.total/60000};
+    if(!state.records.some(item=>item.id===record.id)) state.records.push(record);
     state.streak+=1;
     next=state.streak>=state.settings.rounds?'long':'short';
   } else if(timer.mode==='long') {
@@ -375,7 +378,7 @@ function reconcile() {
   }
   state.timer={...freshTimer(next,timer.taskId),taskTitle:timer.taskTitle};
   $('timerHint').textContent=timer.mode==='focus'?'专注已记录，准备'+names[next]+'。':'休息结束，可以开始下一轮专注。';
-  save();
+  saveTimer(record);
   chime();
   render();
   return true;
@@ -388,7 +391,7 @@ function pulse() {
     if(followToday) pick(today);
     else render();
   }
-  if(!reconcile()&&state.timer.end) drawClock();
+  if((cloud?.refreshClock||!reconcile())&&state.timer.end) drawClock();
 }
 
 const dataKinds = ['tasks','series','records'];
@@ -428,11 +431,27 @@ function asItems(data) {
 }
 function cacheKey(profile) { return key+':cloud:'+profile.userId; }
 function persistCloud(profile) {
-  writeLocal(cacheKey(profile),{state,pending:[...profile.pending.values()]});
+  writeLocal(cacheKey(profile),{
+    state,pending:[...profile.pending.values()],clockRevision:profile.clockRevision,clockQueue:profile.clockQueue
+  });
+}
+function saveTimer(record=null) {
+  if(cloud) {
+    const revision=id();
+    cloud.clockQueue.push({
+      expected_revision:cloud.clockRevision,
+      next_state:{revision,timer:{...state.timer},streak:state.streak},
+      focus_record:record
+    });
+    cloud.clockRevision=revision;
+  }
+  save();
 }
 function captureChanges(profile) {
   const actual=asItems(state);
+  const deferred=new Set(profile.clockQueue.filter(operation=>operation.focus_record).map(operation=>operation.focus_record.id));
   for(const [key,item] of actual) {
+    if(item.kind==='records'&&deferred.has(item.item_id)) continue;
     if(profile.baseline.get(key)!==JSON.stringify(item.payload)) {
       profile.pending.set(key,{...item,payload:structuredClone(item.payload)});
     }
@@ -447,21 +466,40 @@ function captureChanges(profile) {
 }
 function applyItems(items) {
   const data={tasks:[],series:[],records:[],settings:{...defaults}};
-  for(const {kind,payload} of items.values()) {
+  for(const {kind,item_id,payload} of items.values()) {
     if(!payload) continue;
-    if(kind==='settings') data.settings=payload;
+    if(kind==='settings') {
+      if(item_id==='global') data.settings=payload;
+    }
     else data[kind].push(payload);
   }
-  const oldSettings=JSON.stringify(state.settings);
   Object.assign(state,data);
-  if(oldSettings!==JSON.stringify(state.settings)&&!state.timer.end&&state.timer.left===state.timer.total) {
+}
+function fitReadyTimer() {
+  if(!state.timer.end&&state.timer.left===state.timer.total&&state.timer.total!==state.settings[state.timer.mode]*60000) {
     const {mode,taskId,taskTitle}=state.timer;
     state.timer={...freshTimer(mode,taskId),taskTitle};
   }
 }
+async function pushClock(profile) {
+  while(profile===cloud&&profile.clockQueue.length) {
+    const operation=profile.clockQueue[0];
+    const {data,error}=await client.rpc('sync_agenda_timer',operation);
+    if(profile!==cloud) return false;
+    if(error) throw error;
+    if(!data) {
+      profile.clockQueue=[];
+      profile.refreshClock=true;
+      return false;
+    }
+    profile.clockQueue.shift();
+    persistCloud(profile);
+  }
+  return true;
+}
 function syncStatus(message) {
-  $('syncStatus').textContent=message;
-  $('storage').textContent=message;
+  if($('syncStatus').textContent!==message) $('syncStatus').textContent=message;
+  if($('storage').textContent!==message) $('storage').textContent=message;
 }
 function scheduleSync(profile) {
   if(profile.busy||profile.scheduled) return;
@@ -473,9 +511,11 @@ function scheduleSync(profile) {
 async function syncCloud(profile=cloud) {
   if(!profile||profile.busy||profile!==cloud) return;
   profile.busy=true;
-  syncStatus('正在同步…');
+  if(!profile.hasSynced||profile.pending.size||profile.clockQueue.length) syncStatus('正在同步…');
   let succeeded=false;
   try {
+    const clockAccepted=await pushClock(profile);
+    if(profile!==cloud) return;
     const batch=[...profile.pending];
     for(let i=0;i<batch.length;i+=200) {
       const chunk=batch.slice(i,i+200);
@@ -499,19 +539,36 @@ async function syncCloud(profile=cloud) {
       if(data.length<pageSize) break;
     }
     for(const [key,item] of profile.pending) items.set(key,item);
+    const sharedClock=items.get('settings:timer')?.payload;
+    for(const operation of profile.clockQueue) {
+      const record=operation.focus_record;
+      if(record) items.set('records:'+record.id,{kind:'records',item_id:record.id,payload:record});
+    }
     const previous=JSON.stringify([...asItems(state)]);
+    const oldClock=JSON.stringify([state.timer,state.streak]);
     applyItems(items);
+    if(!profile.clockQueue.length&&sharedClock) {
+      state.timer=sharedClock.timer;
+      state.streak=sharedClock.streak;
+      profile.clockRevision=sharedClock.revision;
+    }
+    profile.refreshClock=false;
+    fitReadyTimer();
     const current=asItems(state);
     profile.baseline=new Map([...current].map(([key,item])=>[key,JSON.stringify(item.payload)]));
-    if(previous!==JSON.stringify([...current])) render();
+    if(!sharedClock&&!profile.clockQueue.length&&!profile.clockRevision&&
+       (state.timer.end||state.timer.left<state.timer.total||state.streak||state.timer.mode!=='focus')) saveTimer();
+    if(previous!==JSON.stringify([...current])||oldClock!==JSON.stringify([state.timer,state.streak])) render();
+    if(!clockAccepted) $('timerHint').textContent='已采用另一台设备上的计时状态。';
     persistCloud(profile);
-    syncStatus(profile.pending.size?'有待同步的更改':'已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+    syncStatus(profile.pending.size||profile.clockQueue.length?'有待同步的更改':'已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+    profile.hasSynced=true;
     succeeded=true;
   } catch {
     if(profile===cloud) syncStatus('同步暂未连接。此设备上的更改已保留，稍后会重试。');
   } finally {
     profile.busy=false;
-    if(succeeded&&profile===cloud&&profile.pending.size) scheduleSync(profile);
+    if(succeeded&&profile===cloud&&(profile.pending.size||profile.clockQueue.length)) scheduleSync(profile);
   }
 }
 function getSaved(storageKey) {
@@ -523,13 +580,15 @@ function useSession(session) {
   if($('taskDialog').open) $('taskDialog').close();
   if($('settingsDialog').open) $('settingsDialog').close();
   undo=null;
-  const profile=session?{userId:session.user.id,pending:new Map(),busy:false,scheduled:null}:null;
+  const profile=session?{userId:session.user.id,pending:new Map(),busy:false,scheduled:null,clockRevision:null,clockQueue:[]}:null;
   const saved=profile?getSaved(cacheKey(profile)):null;
   const data=profile?saved?.state:getSaved(key);
   Object.assign(state,{tasks:[],series:[],records:[],settings:{...defaults},timer:null,streak:0},data||{});
   if(profile) {
     profile.pending=new Map((saved?.pending||[]).map(item=>[item.kind+':'+item.item_id,item]));
     profile.baseline=new Map([...asItems(state)].map(([key,item])=>[key,JSON.stringify(item.payload)]));
+    profile.clockRevision=saved?.clockRevision||null;
+    profile.clockQueue=saved?.clockQueue||[];
   }
   cloud=profile;
   state.timer ||= freshTimer();
@@ -538,9 +597,11 @@ function useSession(session) {
   updateMigrationButton();
   $('timerHint').textContent='';
   render();
-  reconcile();
   if(cloud) syncCloud();
-  else syncStatus('已退出云端账号。当前显示此浏览器的本地记录。');
+  else {
+    reconcile();
+    syncStatus('已退出云端账号。当前显示此浏览器的本地记录。');
+  }
 }
 function updateMigrationButton() {
   const local=getSaved(key);
@@ -616,7 +677,7 @@ $('loginForm').onsubmit=async event=>{
 };
 $('logout').onclick=async()=>{
   await syncCloud();
-  if(cloud?.pending.size&&!confirm('还有更改等待同步。退出后，它们会保存在此设备，等你下次登录再同步。确定退出？')) return;
+  if((cloud?.pending.size||cloud?.clockQueue.length)&&!confirm('还有更改等待同步。退出后，它们会保存在此设备，等你下次登录再同步。确定退出？')) return;
   const {error}=await client.auth.signOut({scope:'local'});
   if(error) syncStatus('退出失败，请重试。');
   else useSession(null);
@@ -643,7 +704,7 @@ async function initCloud() {
       $('syncStatus').textContent='用同一个账号登录，即可在不同设备查看同一份记录。';
     }
     client.auth.onAuthStateChange((_event,session)=>setTimeout(()=>useSession(session),0));
-    setInterval(()=>{if(!document.hidden) syncCloud();},15000);
+    setInterval(()=>{if(!document.hidden) syncCloud();},5000);
     window.addEventListener('online',()=>syncCloud());
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) syncCloud();});
   } catch {
