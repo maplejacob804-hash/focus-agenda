@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>专注日程</title>
+<style>
+:root{color-scheme:light;--ink:#213d31;--muted:#586f63;--accent:#caed99;--line:#e1e8dd;--paper:#f5f6ef}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);border-radius:12px;background:white;padding:9px 13px}button:hover{filter:brightness(.95)}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #82ad59;outline-offset:2px}button:disabled{opacity:.45;cursor:default}h1,h2,p{margin:0}header{border-bottom:1px solid var(--line)}.top,main{max-width:1160px;margin:auto;padding:16px 28px}.top{display:flex;justify-content:space-between;align-items:center}.brand{font-weight:800;display:flex;align-items:center;gap:10px}.mark{display:grid;place-items:center;width:34px;height:34px;background:var(--accent);border-radius:10px;font-size:22px}.hero{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:27px 0 20px}.eyebrow,.sub{color:var(--muted);font-size:13px}.eyebrow{font-weight:700;letter-spacing:.035em}h1{font-size:clamp(31px,5vw,47px);letter-spacing:-.06em;line-height:1.25;margin:4px 0 7px}h2{font-size:20px}.date-actions,.modes,.timer-actions,.row-actions{display:flex;align-items:center;gap:7px}.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:20px}.day{display:grid;justify-items:center;padding:8px 2px;gap:1px;color:var(--muted);background:#fcfdf9}.day strong{font-size:19px;color:var(--ink)}.day[aria-pressed=true]{background:var(--accent);border-color:#abd17a;color:var(--ink)}.day small{font-size:11px}.layout{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:stretch}.card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:22px;min-width:0}.head{display:flex;justify-content:space-between;align-items:center;gap:10px}.primary{background:var(--accent);border-color:transparent;font-weight:750}.track{height:6px;background:#eef1ea;border-radius:9px;margin:15px 0 12px;overflow:hidden}.track>div{height:100%;background:#7da95c;transition:width .2s}.filters{display:flex;gap:5px;margin-bottom:8px}.filters button{border:0;font-size:13px;padding:5px 10px}.filters [aria-pressed=true]{background:#edf3e9;font-weight:700}.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;border-bottom:1px solid #edf0eb;padding:12px 0}.task input{width:18px;height:18px;accent-color:#41684d}.task strong{display:block;overflow-wrap:anywhere}.done strong{text-decoration:line-through;color:var(--muted)}.row-actions button{padding:5px 8px;font-size:12px}.empty{padding:38px 4px;text-align:center;color:var(--muted)}.timer{background:#1c382e;color:#f5f9ec;border-color:transparent;text-align:center}.timer .head{text-align:left}.timer .sub{color:#c0d1c4}.modes{justify-content:center;margin:13px 0 8px;flex-wrap:wrap}.timer button:not(.primary){background:#28483b;color:#edf7e8;border-color:#486356}.modes button{padding:5px 10px;font-size:13px}.timer .modes [aria-pressed=true]{background:#d8efc5;color:#203b30;border-color:transparent}.dial{width:187px;height:187px;margin:14px auto;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#c9ed99 var(--angle,0deg),#38574a 0);padding:5px}.dial>div{background:#1c382e;border-radius:50%;width:100%;height:100%;display:grid;align-content:center}.time{font-size:47px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.055em}.timer-actions{justify-content:center;margin-top:12px}.timer-actions .primary{min-width:122px}.timer select{width:min(100%,270px);background:#28483b;color:#f5f9ec;border-color:#486356}.insights{margin-top:18px;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px}.metric{min-height:98px}.number{font-size:25px;font-weight:750;margin-top:3px}.chart{display:flex;align-items:end;justify-content:space-around;gap:5px;margin-top:5px}.bar-col{flex:1;text-align:center;font-size:11px;color:var(--muted)}.bar-space{height:38px;display:flex;align-items:end;justify-content:center}.bar{width:min(70%,20px);background:#a8cc8b;border-radius:4px 4px 1px 1px}.bar-col:last-child .bar{background:#487855}.foot{padding:13px 0;color:var(--muted);font-size:12px}.hint{min-height:22px;color:var(--muted);font-size:13px;margin-top:8px}.hint button{padding:2px 8px;margin-left:8px}dialog{width:min(460px,calc(100% - 24px));max-height:90vh;border:1px solid var(--line);border-radius:20px;padding:22px;color:var(--ink)}dialog::backdrop{background:#15271db0}form{display:grid;gap:12px}form label{display:grid;gap:4px;font-weight:650}form label.toggle{display:flex;align-items:center}input,select{border:1px solid #cad7ca;border-radius:9px;padding:8px;background:#fff;min-width:0}input[type=date]{max-width:155px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dialog-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap}.danger{color:#9c3030}.info{font-size:13px;color:var(--muted)}
+@media(max-width:730px){.layout{grid-template-columns:1fr}.top,main{padding:12px 14px}.hero{align-items:start;flex-direction:column;margin-top:17px;gap:10px}.week{gap:4px}.card{padding:16px}.insights{grid-template-columns:1fr 1fr}.insights .weekly{grid-column:span 2}.task{gap:7px}.row-actions{gap:4px}.row-actions button{padding:4px 5px}}
+.today-focus{padding:7px 12px;border:1px solid #486356;border-radius:12px;background:#28483b;text-align:right}
+.today-focus strong{display:block;color:#dcf6b9;font-size:18px;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="brand"><span class="mark" aria-hidden="true">◷</span>专注日程</div><button id="settings">⚙ 计时设置</button></div></header>
+<main>
+  <div class="hero"><div><div class="eyebrow" id="dateTitle"></div><h1 id="pageTitle">今日计划</h1><p class="sub">安排学习任务，给每一步留出专注时间。</p></div><div class="date-actions"><button id="today">回到今天</button><input id="datePicker" type="date" aria-label="查看指定日期"></div></div>
+  <nav class="week" id="week" aria-label="本周日期"></nav>
+  <div class="layout">
+    <section class="card" aria-labelledby="listTitle"><div class="head"><div><h2 id="listTitle">任务清单</h2><p class="sub" id="taskSummary"></p></div><button class="primary" id="add">＋ 添加任务</button></div><div class="track" id="completion" role="progressbar" aria-label="任务完成率" aria-valuemin="0" aria-valuemax="100"><div></div></div><div class="filters" id="filters" aria-label="任务筛选"><button data-filter="all">全部</button><button data-filter="open">待完成</button><button data-filter="done">已完成</button></div><div id="tasks"></div><div class="hint" id="taskHint" aria-live="polite"></div></section>
+    <section class="card timer" aria-labelledby="timerTitle"><div class="head"><div><h2 id="timerTitle">番茄钟</h2><p id="cycle" class="sub"></p></div><div class="today-focus" aria-live="polite"><span class="sub">今日总专注</span><strong id="todayMinutes"></strong></div></div><div class="modes" id="modes" aria-label="计时模式"><button data-mode="focus">专注</button><button data-mode="short">短休息</button><button data-mode="long">长休息</button></div><div class="dial" id="dial"><div><div class="time" id="clock" role="timer"></div><div class="sub" id="timerStatus"></div></div></div><select id="focusTask" aria-label="关联专注任务"></select><div class="timer-actions"><button class="primary" id="start">开始专注</button><button id="reset">重置</button></div><p class="hint sub" id="timerHint" aria-live="polite"></p></section>
+  </div>
+  <section class="insights" aria-label="专注统计"><div class="card metric"><p class="sub">所选日期 · 专注时长</p><div class="number" id="minutes"></div></div><div class="card metric"><p class="sub">所选日期 · 完成番茄</p><div class="number" id="sessions"></div></div><div class="card weekly"><p class="sub">截至所选日期的近 7 天专注时长</p><div class="chart" id="chart"></div></div></section>
+  <p class="foot" id="storage">任务、设置和专注记录保存在当前浏览器。</p>
+</main>
+<dialog id="taskDialog"><form id="taskForm"><h2 id="taskDialogTitle"></h2><label>任务名称<input name="title" maxlength="100" required placeholder="例如：做两道微积分练习题"></label><div class="fields"><label>日期<input type="date" name="date" required></label><label>优先级<select name="priority"><option value="normal">普通</option><option value="high">优先</option></select></label><label>预计番茄数<input type="number" name="estimate" min="0" max="30" required></label><label id="repeatLabel">重复<select name="repeat"><option value="none">不重复</option><option value="daily">每天</option><option value="weekday">每个工作日</option></select></label></div><p class="info" id="repeatInfo" hidden>重复任务可单独编辑、删除或改期。结束重复会保留当前及较早日期的安排。</p><div class="dialog-actions"><button type="button" id="stopRepeat" hidden>结束重复</button><button type="button" id="delete" class="danger" hidden>删除</button><button type="button" data-close>取消</button><button class="primary">保存任务</button></div></form></dialog>
+<dialog id="settingsDialog"><form id="settingsForm"><h2>计时设置</h2><div class="fields"><label>专注（分钟）<input type="number" name="focus" min="1" max="180" required></label><label>短休息（分钟）<input type="number" name="short" min="1" max="60" required></label><label>长休息（分钟）<input type="number" name="long" min="1" max="90" required></label><label>几个番茄后长休息<input type="number" name="rounds" min="1" max="12" required></label></div><label class="toggle"><input type="checkbox" name="sound">结束时播放提示音</label><p class="info">完成一轮后会切换到下一阶段，等你点击开始。</p><div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary">保存设置</button></div></form></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const key = 'study-agenda-v1';
+const defaults = {focus:25, short:5, long:15, rounds:4, sound:true};
+const state = {tasks:[], series:[], records:[], settings:{...defaults}, timer:null, streak:0};
+function localDate(date=new Date()) {
+  return [date.getFullYear(), date.getMonth()+1, date.getDate()].map((part,index)=>index?String(part).padStart(2,'0'):String(part)).join('-');
+}
+function fromDate(date) { return new Date(date+'T12:00:00'); }
+function shift(date,days) {
+  const result=fromDate(date);
+  result.setDate(result.getDate()+days);
+  return localDate(result);
+}
+function storageError() { $('storage').textContent='浏览器无法访问本地存储，刷新或关闭后可能丢失本次更改。'; }
+try { Object.assign(state,JSON.parse(localStorage.getItem(key))||{}); } catch { storageError(); }
+function save() { try { localStorage.setItem(key,JSON.stringify(state)); } catch { storageError(); } }
+const id = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+const names={focus:'专注',short:'短休息',long:'长休息'};
+const dayNames=['日','一','二','三','四','五','六'];
+let selected=localDate(), knownToday=selected, filter='all', editing=null, undo=null, audio=null;
+function freshTimer(mode='focus',taskId='') {
+  const total=state.settings[mode]*60000;
+  return {mode,taskId,total,left:total,end:null,targetDate:null};
+}
+state.timer ||= freshTimer();
+function element(tag,value,className) {
+  const node=document.createElement(tag);
+  if(value!==undefined) node.textContent=value;
+  if(className) node.className=className;
+  return node;
+}
+function button(label,action) {
+  const node=element('button',label);
+  node.type='button';
+  node.addEventListener('click',action);
+  return node;
+}
+function applies(series,date) {
+  const weekday=fromDate(date).getDay();
+  return date>=series.start && (!series.end || date<=series.end) && (series.repeat==='daily'||(weekday!==0&&weekday!==6));
+}
+function entries(date) {
+  const occurrences=state.series.filter(series=>applies(series,date)).map(series=>({
+    ...series,id:series.id+'@'+date,seriesId:series.id,originalDate:date,date,done:false
+  })).filter(item=>!state.tasks.some(task=>task.id===item.id));
+  return [...state.tasks.filter(task=>task.date===date&&!task.deleted),...occurrences];
+}
+function put(task) {
+  const index=state.tasks.findIndex(item=>item.id===task.id);
+  if(index<0) state.tasks.push(task);
+  else state.tasks[index]=task;
+}
+function totalMinutes(records) {
+  return records.reduce((sum,record)=>sum+record.minutes,0);
+}
+function pick(date) {
+  if(!date||!Number.isFinite(fromDate(date).getTime())) return;
+  selected=date;
+  filter='all';
+  if(!state.timer.end&&state.timer.left===state.timer.total) state.timer.taskId='';
+  save();
+  render();
+}
+function render() {
+  const date=fromDate(selected);
+  const weekday=date.getDay();
+  $('datePicker').value=selected;
+  $('dateTitle').textContent=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(date);
+  $('pageTitle').textContent=selected===localDate()?'今日计划':date.getMonth()+1+'月'+date.getDate()+'日计划';
+  $('week').replaceChildren(...Array.from({length:7},(_,index)=>{
+    const day=shift(selected,index-(weekday+6)%7);
+    const node=button('',()=>pick(day));
+    node.className='day';
+    node.setAttribute('aria-pressed',String(day===selected));
+    node.setAttribute('aria-label',day+'，'+entries(day).length+' 项任务');
+    node.append(element('span','周'+dayNames[(index+1)%7]),element('strong',fromDate(day).getDate()),element('small',day===localDate()?'今天':entries(day).length+' 项'));
+    return node;
+  }));
+  const tasks=entries(selected).sort((a,b)=>Number(a.done)-Number(b.done)||Number(b.priority==='high')-Number(a.priority==='high'));
+  const done=tasks.filter(task=>task.done).length;
+  const percent=tasks.length?Math.round(done/tasks.length*100):0;
+  $('taskSummary').textContent=done+' / '+tasks.length+' 项已完成';
+  $('completion').setAttribute('aria-valuenow',percent);
+  $('completion').firstElementChild.style.width=percent+'%';
+  for(const item of $('filters').children) item.setAttribute('aria-pressed',String(item.dataset.filter===filter));
+  const visible=tasks.filter(task=>filter==='all'||task.done===(filter==='done'));
+  $('tasks').replaceChildren(...visible.map(renderTask));
+  if(!visible.length) $('tasks').append(element('p',tasks.length?'这个筛选下没有任务。':'这一天还没有任务，添加一项学习计划吧。','empty'));
+  $('taskHint').replaceChildren();
+  if(undo) $('taskHint').append('已删除任务',button('撤销',()=>{
+    state.tasks=state.tasks.filter(task=>task.id!==undo.taskId);
+    if(undo.previous) put(undo.previous);
+    undo=null;
+    save();
+    render();
+  }));
+  const records=state.records.filter(record=>record.date===selected);
+  $('minutes').textContent=totalMinutes(records)+' 分钟';
+  $('todayMinutes').textContent=totalMinutes(state.records.filter(record=>record.date===localDate()))+' 分钟';
+  $('sessions').textContent=records.length+' 个';
+  const week=Array.from({length:7},(_,index)=>{
+    const date=shift(selected,index-6);
+    return {date,minutes:totalMinutes(state.records.filter(record=>record.date===date))};
+  });
+  const max=Math.max(1,...week.map(day=>day.minutes));
+  $('chart').replaceChildren(...week.map(day=>{
+    const col=element('div',undefined,'bar-col');
+    const bar=element('div',undefined,'bar');
+    bar.style.height=Math.max(2,day.minutes/max*38)+'px';
+    col.title=day.date+' · '+day.minutes+' 分钟';
+    const space=element('div',undefined,'bar-space');
+    space.append(bar);
+    col.append(space,element('span',day.date.slice(5).replace('-','/')+' · '+day.minutes));
+    return col;
+  }));
+  renderTimer(tasks);
+}
+function renderTask(task) {
+  const row=element('div',undefined,'task'+(task.done?' done':''));
+  const check=element('input');
+  check.type='checkbox';
+  check.checked=task.done;
+  check.setAttribute('aria-label',(task.done?'重新打开':'完成')+task.title);
+  check.onchange=()=>{
+    put({...task,done:check.checked});
+    save();
+    render();
+  };
+  const details=element('div');
+  const count=state.records.filter(record=>record.taskId===task.id).length;
+  const parts=[task.priority==='high'?'优先':'',task.seriesId?'重复':'',task.estimate?count+' / '+task.estimate+' 个番茄':count?count+' 个番茄':''];
+  details.append(element('strong',task.title),element('div',parts.filter(Boolean).join(' · '),'sub'));
+  const actions=element('div',undefined,'row-actions');
+  if(!task.done) actions.append(button('专注',()=>focusOn(task)));
+  actions.append(button('编辑',()=>openTask(task)));
+  row.append(check,details,actions);
+  return row;
+}
+const taskFields=$('taskForm').elements;
+function openTask(task=null) {
+  editing=task;
+  $('taskDialogTitle').textContent=task?'编辑任务':'添加任务';
+  $('delete').hidden=!task;
+  $('repeatLabel').hidden=Boolean(task);
+  const series=task&&state.series.find(item=>item.id===task.seriesId);
+  $('stopRepeat').hidden=!series||(series.end&&series.end<=task.originalDate);
+  $('repeatInfo').hidden=!series;
+  taskFields.title.value=task?.title||'';
+  taskFields.date.value=task?.date||selected;
+  taskFields.priority.value=task?.priority||'normal';
+  taskFields.estimate.value=task?.estimate??1;
+  taskFields.repeat.value='none';
+  $('taskDialog').showModal();
+  taskFields.title.focus();
+}
+$('taskForm').onsubmit=event=>{
+  event.preventDefault();
+  const title=taskFields.title.value.trim();
+  if(!title) {taskFields.title.focus();return;}
+  const date=taskFields.date.value;
+  const fields={title,date,priority:taskFields.priority.value,estimate:Number(taskFields.estimate.value)};
+  const repeat=taskFields.repeat.value;
+  if(!editing&&repeat!=='none') {
+    let start=date;
+    while(repeat==='weekday'&&[0,6].includes(fromDate(start).getDay())) start=shift(start,1);
+    state.series.push({...fields,id:id(),repeat,start});
+    selected=start;
+  } else {
+    put({...editing,id:editing?.id||id(),done:editing?.done||false,...fields});
+    selected=date;
+  }
+  filter='all';
+  $('taskDialog').close();
+  save();
+  render();
+};
+$('delete').onclick=()=>{
+  if(!editing) return;
+  undo={taskId:editing.id,previous:state.tasks.find(task=>task.id===editing.id)};
+  put({...editing,deleted:true});
+  $('taskDialog').close();
+  save();
+  render();
+};
+$('stopRepeat').onclick=()=>{
+  const series=state.series.find(item=>item.id===editing?.seriesId);
+  if(!series) return;
+  if(!confirm('结束此任务后续的重复安排？')) return;
+  series.end=editing.originalDate;
+  state.tasks=state.tasks.filter(task=>task.seriesId!==series.id||task.originalDate<=series.end||task.done||state.records.some(record=>record.taskId===task.id));
+  undo=null;
+  $('taskDialog').close();
+  save();
+  render();
+};
+$('settings').onclick=()=>{
+  const fields=$('settingsForm').elements;
+  for(const name of ['focus','short','long','rounds']) fields[name].value=state.settings[name];
+  fields.sound.checked=state.settings.sound;
+  $('settingsDialog').showModal();
+};
+$('settingsForm').onsubmit=event=>{
+  event.preventDefault();
+  const fields=event.currentTarget.elements;
+  for(const name of ['focus','short','long','rounds']) state.settings[name]=Number(fields[name].value);
+  state.settings.sound=fields.sound.checked;
+  if(!state.timer.end&&state.timer.left===state.timer.total) state.timer=freshTimer(state.timer.mode,state.timer.taskId);
+  $('settingsDialog').close();
+  save();
+  render();
+};
+document.querySelectorAll('[data-close]').forEach(node=>node.onclick=()=>node.closest('dialog').close());
+$('today').onclick=()=>pick(localDate());
+$('datePicker').onchange=event=>pick(event.target.value);
+$('add').onclick=()=>openTask();
+$('filters').onclick=event=>{
+  if(!event.target.dataset.filter) return;
+  filter=event.target.dataset.filter;
+  render();
+};
+function renderTimer(tasks) {
+  const timer=state.timer;
+  for(const node of $('modes').children) node.setAttribute('aria-pressed',String(node.dataset.mode===timer.mode));
+  $('cycle').textContent='本组 '+Math.min(state.streak,state.settings.rounds)+' / '+state.settings.rounds+' 个番茄';
+  const options=[new Option('自由专注',''),...tasks.filter(task=>!task.done||task.id===timer.taskId).map(task=>new Option(task.title,task.id))];
+  if(timer.taskId&&!options.some(option=>option.value===timer.taskId)) options.push(new Option(timer.taskTitle||'已关联的任务',timer.taskId));
+  $('focusTask').replaceChildren(...options);
+  $('focusTask').value=timer.taskId;
+  $('focusTask').disabled=timer.mode!=='focus'||Boolean(timer.end)||timer.left<timer.total;
+  drawClock();
+}
+function remaining() {
+  const timer=state.timer;
+  return timer.end?Math.max(0,timer.end-Date.now()):timer.left;
+}
+function drawClock() {
+  const timer=state.timer;
+  const left=remaining();
+  const sec=Math.ceil(left/1000);
+  const time=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  $('clock').textContent=time;
+  $('dial').style.setProperty('--angle',(1-left/timer.total)*360+'deg');
+  $('timerStatus').textContent=timer.end?names[timer.mode]+'中':timer.left<timer.total?'已暂停':'准备'+names[timer.mode];
+  $('start').textContent=timer.end?'暂停':timer.left<timer.total?'继续':'开始'+names[timer.mode];
+  document.title=timer.end?time+' · '+names[timer.mode]+'｜专注日程':'专注日程';
+}
+function startTimer() {
+  const timer=state.timer;
+  if(state.settings.sound) {
+    try { audio ||= new AudioContext(); audio.resume().catch(()=>{}); } catch {}
+  }
+  if(timer.mode==='focus'&&!timer.targetDate) timer.targetDate=localDate();
+  timer.end=Date.now()+timer.left;
+  $('timerHint').textContent='';
+  save();
+  render();
+}
+function canReplace() {
+  const timer=state.timer;
+  return (!timer.end&&timer.left===timer.total)||confirm('结束当前计时？未完成的番茄不会计入统计。');
+}
+function focusOn(task) {
+  reconcile();
+  if(state.timer.mode==='focus'&&state.timer.taskId===task.id&&state.timer.end) return;
+  if(state.timer.mode!=='focus'||state.timer.taskId!==task.id) {
+    if(!canReplace()) return;
+    state.timer=freshTimer('focus',task.id);
+    state.timer.taskTitle=task.title;
+  }
+  startTimer();
+}
+$('focusTask').onchange=event=>{
+  state.timer.taskId=event.target.value;
+  state.timer.taskTitle=event.target.selectedOptions[0]?.textContent;
+  save();
+};
+$('modes').onclick=event=>{
+  const mode=event.target.dataset.mode;
+  reconcile();
+  if(!mode||mode===state.timer.mode||!canReplace()) return;
+  state.timer={...freshTimer(mode,state.timer.taskId),taskTitle:state.timer.taskTitle};
+  $('timerHint').textContent='';
+  save();
+  render();
+};
+$('start').onclick=()=>{
+  if(reconcile()) return;
+  if(!state.timer.end) {startTimer();return;}
+  state.timer.left=remaining();
+  state.timer.end=null;
+  save();
+  render();
+};
+$('reset').onclick=()=>{
+  reconcile();
+  if(!canReplace()) return;
+  const {mode,taskId,taskTitle}=state.timer;
+  state.timer={...freshTimer(mode,taskId),taskTitle};
+  $('timerHint').textContent='';
+  save();
+  render();
+};
+function chime() {
+  if(!state.settings.sound||audio?.state!=='running') return;
+  const oscillator=audio.createOscillator();
+  const gain=audio.createGain();
+  oscillator.frequency.value=660;
+  oscillator.connect(gain).connect(audio.destination);
+  gain.gain.setValueAtTime(.12,audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.6);
+  oscillator.start();
+  oscillator.stop(audio.currentTime+.6);
+}
+function reconcile() {
+  const timer=state.timer;
+  if(!timer.end||remaining()>0) return false;
+  let next='focus';
+  if(timer.mode==='focus') {
+    state.records.push({date:timer.targetDate||localDate(new Date(timer.end)),taskId:timer.taskId,minutes:timer.total/60000});
+    state.streak+=1;
+    next=state.streak>=state.settings.rounds?'long':'short';
+  } else if(timer.mode==='long') {
+    state.streak=0;
+  }
+  state.timer={...freshTimer(next,timer.taskId),taskTitle:timer.taskTitle};
+  $('timerHint').textContent=timer.mode==='focus'?'专注已记录，准备'+names[next]+'。':'休息结束，可以开始下一轮专注。';
+  save();
+  chime();
+  render();
+  return true;
+}
+function pulse() {
+  const today=localDate();
+  if(today!==knownToday) {
+    const followToday=selected===knownToday;
+    knownToday=today;
+    if(followToday) pick(today);
+    else render();
+  }
+  if(!reconcile()&&state.timer.end) drawClock();
+}
+setInterval(pulse,250);
+document.addEventListener('visibilitychange',pulse);
+reconcile();
+render();
+</script>
+</body>
+</html>
