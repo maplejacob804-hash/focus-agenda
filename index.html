@@ -528,6 +528,11 @@ async function syncCloud(profile=cloud) {
       for(const [key,item] of chunk) if(profile.pending.get(key)===item) profile.pending.delete(key);
       persistCloud(profile);
     }
+    const {data:clockRow,error:clockError}=await client.from('agenda_timer_state')
+      .select('payload').eq('user_id',profile.userId).maybeSingle();
+    if(profile!==cloud) return;
+    if(clockError) throw clockError;
+    const sharedClock=clockRow?.payload;
     const items=new Map();
     const pageSize=500;
     for(let start=0;;start+=pageSize) {
@@ -539,7 +544,6 @@ async function syncCloud(profile=cloud) {
       if(data.length<pageSize) break;
     }
     for(const [key,item] of profile.pending) items.set(key,item);
-    const sharedClock=items.get('settings:timer')?.payload;
     for(const operation of profile.clockQueue) {
       const record=operation.focus_record;
       if(record) items.set('records:'+record.id,{kind:'records',item_id:record.id,payload:record});
