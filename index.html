@@ -27,7 +27,7 @@
   <section class="insights" aria-label="专注统计"><div class="card metric"><p class="sub">所选日期 · 专注时长</p><div class="number" id="minutes"></div></div><div class="card metric"><p class="sub">所选日期 · 完成番茄</p><div class="number" id="sessions"></div></div><div class="card weekly"><p class="sub">截至所选日期的近 7 天专注时长</p><div class="chart" id="chart"></div></div></section>
   <p class="foot" id="storage">任务、设置和专注记录保存在当前浏览器。</p>
 </main>
-<dialog id="taskDialog"><form id="taskForm"><h2 id="taskDialogTitle"></h2><label>任务名称<input name="title" maxlength="100" required placeholder="例如：做两道微积分练习题"></label><div class="fields"><label>日期<input type="date" name="date" required></label><label>优先级<select name="priority"><option value="normal">普通</option><option value="high">优先</option></select></label><label>预计番茄数<input type="number" name="estimate" min="0" max="30" required></label><label id="repeatLabel">重复<select name="repeat"><option value="none">不重复</option><option value="daily">每天</option><option value="weekday">每个工作日</option></select></label></div><p class="info" id="repeatInfo" hidden>重复任务可单独编辑、删除或改期。结束重复会保留当前及较早日期的安排。</p><div class="dialog-actions"><button type="button" id="stopRepeat" hidden>结束重复</button><button type="button" id="delete" class="danger" hidden>删除</button><button type="button" data-close>取消</button><button class="primary">保存任务</button></div></form></dialog>
+<dialog id="taskDialog"><form id="taskForm"><h2 id="taskDialogTitle"></h2><label>任务名称<input name="title" maxlength="100" required placeholder="例如：做两道微积分练习题"></label><div class="fields"><label>日期<input type="date" name="date" required></label><label>优先级<select name="priority"><option value="normal">普通</option><option value="high">优先</option></select></label><label>每轮专注（分钟）<input type="number" name="focusMinutes" min="1" max="180" placeholder="默认 30"></label><label>预计番茄数<input type="number" name="estimate" min="0" max="30" required></label><label id="repeatLabel">重复<select name="repeat"><option value="none">不重复</option><option value="daily">每天</option><option value="weekday">每个工作日</option></select></label></div><p class="info" id="repeatInfo" hidden>重复任务可单独编辑、删除或改期。结束重复会保留当前及较早日期的安排。</p><div class="dialog-actions"><button type="button" id="stopRepeat" hidden>结束重复</button><button type="button" id="delete" class="danger" hidden>删除</button><button type="button" data-close>取消</button><button class="primary">保存任务</button></div></form></dialog>
 <dialog id="settingsDialog"><form id="settingsForm"><h2>计时设置</h2><div class="fields"><label>专注（分钟）<input type="number" name="focus" min="1" max="180" required></label><label>短休息（分钟）<input type="number" name="short" min="1" max="60" required></label><label>长休息（分钟）<input type="number" name="long" min="1" max="90" required></label><label>几个番茄后长休息<input type="number" name="rounds" min="1" max="12" required></label></div><label class="toggle"><input type="checkbox" name="sound">结束时播放提示音</label><p class="info">完成一轮后会切换到下一阶段，等你点击开始。</p><div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary">保存设置</button></div></form></dialog>
 <dialog id="dataDialog"><div class="data-panel"><h2>同步与备份</h2><p id="syncStatus" class="info" aria-live="polite"></p><form id="loginForm" hidden><label>邮箱<input type="email" name="email" autocomplete="username" required></label><label>密码<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">登录并同步</button></form><div class="data-actions" id="cloudActions" hidden><button id="syncNow">立即同步</button><button id="migrateLocal" hidden>导入此浏览器的本地记录</button><button id="logout">退出登录</button></div><p class="info">备份包括任务、已完成的番茄和计时设置。</p><div class="data-actions"><button id="exportBackup">导出备份</button><button id="importBackup">导入备份</button><button type="button" data-close>关闭</button></div><input type="file" id="backupFile" accept=".json,application/json" hidden><p class="info" id="backupStatus" aria-live="polite"></p></div></dialog>
 <script>
@@ -35,6 +35,7 @@
 const $ = id => document.getElementById(id);
 const key = 'study-agenda-v1';
 const defaults = {focus:25, short:5, long:15, rounds:4, sound:true};
+const defaultTaskMinutes = 30;
 const state = {tasks:[], series:[], records:[], settings:{...defaults}, timer:null, streak:0};
 function localDate(date=new Date()) {
   return [date.getFullYear(), date.getMonth()+1, date.getDate()].map((part,index)=>index?String(part).padStart(2,'0'):String(part)).join('-');
@@ -70,7 +71,7 @@ const names={focus:'专注',short:'短休息',long:'长休息'};
 const dayNames=['日','一','二','三','四','五','六'];
 let selected=localDate(), knownToday=selected, filter='all', editing=null, undo=null, audio=null;
 function freshTimer(mode='focus',taskId='') {
-  const total=state.settings[mode]*60000;
+  const total=timerDuration(mode,taskId);
   return {mode,taskId,total,left:total,end:null,targetDate:null};
 }
 state.timer ||= freshTimer();
@@ -95,6 +96,15 @@ function entries(date) {
     ...series,id:series.id+'@'+date,seriesId:series.id,originalDate:date,date,done:false
   })).filter(item=>!state.tasks.some(task=>task.id===item.id));
   return [...state.tasks.filter(task=>task.date===date&&!task.deleted),...occurrences];
+}
+function timerDuration(mode,taskId) {
+  if(mode!=='focus'||!taskId) return state.settings[mode]*60000;
+  let task=state.tasks.find(item=>item.id===taskId);
+  if(!task&&taskId.includes('@')) {
+    const date=taskId.slice(taskId.lastIndexOf('@')+1);
+    task=entries(date).find(item=>item.id===taskId);
+  }
+  return (task?.focusMinutes??defaultTaskMinutes)*60000;
 }
 function put(task) {
   const index=state.tasks.findIndex(item=>item.id===task.id);
@@ -179,7 +189,7 @@ function renderTask(task) {
   };
   const details=element('div');
   const count=state.records.filter(record=>record.taskId===task.id).length;
-  const parts=[task.priority==='high'?'优先':'',task.seriesId?'重复':'',task.estimate?count+' / '+task.estimate+' 个番茄':count?count+' 个番茄':''];
+  const parts=[task.priority==='high'?'优先':'',task.seriesId?'重复':'',(task.focusMinutes??defaultTaskMinutes)+' 分钟/轮',task.estimate?count+' / '+task.estimate+' 个番茄':count?count+' 个番茄':''];
   details.append(element('strong',task.title),element('div',parts.filter(Boolean).join(' · '),'sub'));
   const actions=element('div',undefined,'row-actions');
   if(!task.done) actions.append(button('专注',()=>focusOn(task)));
@@ -199,6 +209,7 @@ function openTask(task=null) {
   taskFields.title.value=task?.title||'';
   taskFields.date.value=task?.date||selected;
   taskFields.priority.value=task?.priority||'normal';
+  taskFields.focusMinutes.value=task?.focusMinutes??defaultTaskMinutes;
   taskFields.estimate.value=task?.estimate??1;
   taskFields.repeat.value='none';
   $('taskDialog').showModal();
@@ -209,7 +220,11 @@ $('taskForm').onsubmit=event=>{
   const title=taskFields.title.value.trim();
   if(!title) {taskFields.title.focus();return;}
   const date=taskFields.date.value;
-  const fields={title,date,priority:taskFields.priority.value,estimate:Number(taskFields.estimate.value)};
+  const fields={
+    title,date,priority:taskFields.priority.value,
+    focusMinutes:taskFields.focusMinutes.value?Number(taskFields.focusMinutes.value):defaultTaskMinutes,
+    estimate:Number(taskFields.estimate.value)
+  };
   const repeat=taskFields.repeat.value;
   if(!editing&&repeat!=='none') {
     let start=date;
@@ -270,6 +285,7 @@ $('filters').onclick=event=>{
   render();
 };
 function renderTimer(tasks) {
+  fitReadyTimer();
   const timer=state.timer;
   for(const node of $('modes').children) node.setAttribute('aria-pressed',String(node.dataset.mode===timer.mode));
   $('cycle').textContent='本组 '+Math.min(state.streak,state.settings.rounds)+' / '+state.settings.rounds+' 个番茄';
@@ -296,6 +312,7 @@ function drawClock() {
   document.title=timer.end?time+' · '+names[timer.mode]+'｜专注日程':'专注日程';
 }
 function startTimer() {
+  fitReadyTimer();
   const timer=state.timer;
   if(state.settings.sound) {
     try { audio ||= new AudioContext(); audio.resume().catch(()=>{}); } catch {}
@@ -324,7 +341,9 @@ function focusOn(task) {
 $('focusTask').onchange=event=>{
   state.timer.taskId=event.target.value;
   state.timer.taskTitle=event.target.selectedOptions[0]?.textContent;
+  fitReadyTimer();
   saveTimer();
+  render();
 };
 $('modes').onclick=event=>{
   const mode=event.target.dataset.mode;
@@ -476,7 +495,7 @@ function applyItems(items) {
   Object.assign(state,data);
 }
 function fitReadyTimer() {
-  if(!state.timer.end&&state.timer.left===state.timer.total&&state.timer.total!==state.settings[state.timer.mode]*60000) {
+  if(!state.timer.end&&state.timer.left===state.timer.total&&state.timer.total!==timerDuration(state.timer.mode,state.timer.taskId)) {
     const {mode,taskId,taskTitle}=state.timer;
     state.timer={...freshTimer(mode,taskId),taskTitle};
   }
