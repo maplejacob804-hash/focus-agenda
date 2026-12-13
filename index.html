@@ -10,11 +10,13 @@
 @media(max-width:730px){.layout{grid-template-columns:1fr}.top,main{padding:12px 14px}.hero{align-items:start;flex-direction:column;margin-top:17px;gap:10px}.week{gap:4px}.card{padding:16px}.insights{grid-template-columns:1fr 1fr}.insights .weekly{grid-column:span 2}.task{gap:7px}.row-actions{gap:4px}.row-actions button{padding:4px 5px}}
 .today-focus{padding:7px 12px;border:1px solid #486356;border-radius:12px;background:#28483b;text-align:right}
 .today-focus strong{display:block;color:#dcf6b9;font-size:18px;font-variant-numeric:tabular-nums}
+.top-actions,.data-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.data-panel{display:grid;gap:12px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><div class="top"><div class="brand"><span class="mark" aria-hidden="true">◷</span>专注日程</div><button id="settings">⚙ 计时设置</button></div></header>
+<header><div class="top"><div class="brand"><span class="mark" aria-hidden="true">◷</span>专注日程</div><div class="top-actions"><button id="openData">同步与备份</button><button id="settings">⚙ 计时设置</button></div></div></header>
 <main>
   <div class="hero"><div><div class="eyebrow" id="dateTitle"></div><h1 id="pageTitle">今日计划</h1><p class="sub">安排学习任务，给每一步留出专注时间。</p></div><div class="date-actions"><button id="today">回到今天</button><input id="datePicker" type="date" aria-label="查看指定日期"></div></div>
   <nav class="week" id="week" aria-label="本周日期"></nav>
@@ -27,6 +29,7 @@
 </main>
 <dialog id="taskDialog"><form id="taskForm"><h2 id="taskDialogTitle"></h2><label>任务名称<input name="title" maxlength="100" required placeholder="例如：做两道微积分练习题"></label><div class="fields"><label>日期<input type="date" name="date" required></label><label>优先级<select name="priority"><option value="normal">普通</option><option value="high">优先</option></select></label><label>预计番茄数<input type="number" name="estimate" min="0" max="30" required></label><label id="repeatLabel">重复<select name="repeat"><option value="none">不重复</option><option value="daily">每天</option><option value="weekday">每个工作日</option></select></label></div><p class="info" id="repeatInfo" hidden>重复任务可单独编辑、删除或改期。结束重复会保留当前及较早日期的安排。</p><div class="dialog-actions"><button type="button" id="stopRepeat" hidden>结束重复</button><button type="button" id="delete" class="danger" hidden>删除</button><button type="button" data-close>取消</button><button class="primary">保存任务</button></div></form></dialog>
 <dialog id="settingsDialog"><form id="settingsForm"><h2>计时设置</h2><div class="fields"><label>专注（分钟）<input type="number" name="focus" min="1" max="180" required></label><label>短休息（分钟）<input type="number" name="short" min="1" max="60" required></label><label>长休息（分钟）<input type="number" name="long" min="1" max="90" required></label><label>几个番茄后长休息<input type="number" name="rounds" min="1" max="12" required></label></div><label class="toggle"><input type="checkbox" name="sound">结束时播放提示音</label><p class="info">完成一轮后会切换到下一阶段，等你点击开始。</p><div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary">保存设置</button></div></form></dialog>
+<dialog id="dataDialog"><div class="data-panel"><h2>同步与备份</h2><p id="syncStatus" class="info" aria-live="polite"></p><form id="loginForm" hidden><label>邮箱<input type="email" name="email" autocomplete="username" required></label><label>密码<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">登录并同步</button></form><div class="data-actions" id="cloudActions" hidden><button id="syncNow">立即同步</button><button id="migrateLocal" hidden>导入此浏览器的本地记录</button><button id="logout">退出登录</button></div><p class="info">备份包括任务、已完成的番茄和计时设置。</p><div class="data-actions"><button id="exportBackup">导出备份</button><button id="importBackup">导入备份</button><button type="button" data-close>关闭</button></div><input type="file" id="backupFile" accept=".json,application/json" hidden><p class="info" id="backupStatus" aria-live="polite"></p></div></dialog>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -44,8 +47,25 @@ function shift(date,days) {
 }
 function storageError() { $('storage').textContent='浏览器无法访问本地存储，刷新或关闭后可能丢失本次更改。'; }
 try { Object.assign(state,JSON.parse(localStorage.getItem(key))||{}); } catch { storageError(); }
-function save() { try { localStorage.setItem(key,JSON.stringify(state)); } catch { storageError(); } }
+function writeLocal(storageKey,value) {
+  try { localStorage.setItem(storageKey,JSON.stringify(value)); } catch { storageError(); }
+}
+function save() {
+  if (cloud) {
+    captureChanges(cloud);
+    persistCloud(cloud);
+    if (cloud.pending.size) scheduleSync(cloud);
+  } else {
+    writeLocal(key,state);
+  }
+}
 const id = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+let cloud = null;
+let client = null;
+const syncConfig = {
+  url:'https://kogyyfauzyiigcgwiegw.supabase.co',
+  publishableKey:'sb_publishable_eBAM-fWGZ4HGRu7jKQ_pbQ_JJ-SQVea'
+};
 const names={focus:'专注',short:'短休息',long:'长休息'};
 const dayNames=['日','一','二','三','四','五','六'];
 let selected=localDate(), knownToday=selected, filter='all', editing=null, undo=null, audio=null;
@@ -347,7 +367,7 @@ function reconcile() {
   if(!timer.end||remaining()>0) return false;
   let next='focus';
   if(timer.mode==='focus') {
-    state.records.push({date:timer.targetDate||localDate(new Date(timer.end)),taskId:timer.taskId,minutes:timer.total/60000});
+    state.records.push({id:id(),date:timer.targetDate||localDate(new Date(timer.end)),taskId:timer.taskId,minutes:timer.total/60000});
     state.streak+=1;
     next=state.streak>=state.settings.rounds?'long':'short';
   } else if(timer.mode==='long') {
@@ -370,10 +390,271 @@ function pulse() {
   }
   if(!reconcile()&&state.timer.end) drawClock();
 }
+
+const dataKinds = ['tasks','series','records'];
+function unpackData(data) {
+  const settings={...defaults};
+  const limits={focus:180,short:60,long:90,rounds:12};
+  for(const [name,max] of Object.entries(limits)) {
+    const value=data.settings?.[name];
+    if(Number.isInteger(value)&&value>=1&&value<=max) settings[name]=value;
+  }
+  if(typeof data.settings?.sound==='boolean') settings.sound=data.settings.sound;
+  const result={settings};
+  const legacyCounts=new Map();
+  for(const kind of dataKinds) {
+    if(!Array.isArray(data[kind])) throw new Error('备份格式有误');
+    result[kind]=data[kind].map(item=>{
+      if(!item||typeof item!=='object'||Array.isArray(item)) throw new Error('备份格式有误');
+      if(kind==='records'&&!item.id) {
+        const base=JSON.stringify([item.date,item.taskId,item.minutes]);
+        const number=(legacyCounts.get(base)||0)+1;
+        legacyCounts.set(base,number);
+        return {...item,id:'legacy:'+JSON.stringify([base,number])};
+      }
+      if(typeof item.id!=='string'||!item.id||item.id.length>160) throw new Error('备份格式有误');
+      return item;
+    });
+  }
+  return result;
+}
+function asItems(data) {
+  const items = new Map();
+  for(const kind of dataKinds) {
+    for(const item of data[kind]) items.set(kind+':'+item.id,{kind,item_id:item.id,payload:item});
+  }
+  items.set('settings:global',{kind:'settings',item_id:'global',payload:data.settings});
+  return items;
+}
+function cacheKey(profile) { return key+':cloud:'+profile.userId; }
+function persistCloud(profile) {
+  writeLocal(cacheKey(profile),{state,pending:[...profile.pending.values()]});
+}
+function captureChanges(profile) {
+  const actual=asItems(state);
+  for(const [key,item] of actual) {
+    if(profile.baseline.get(key)!==JSON.stringify(item.payload)) {
+      profile.pending.set(key,{...item,payload:structuredClone(item.payload)});
+    }
+  }
+  for(const [key] of profile.baseline) {
+    if(!actual.has(key)) {
+      const split=key.indexOf(':');
+      profile.pending.set(key,{kind:key.slice(0,split),item_id:key.slice(split+1),payload:null});
+    }
+  }
+  profile.baseline=new Map([...actual].map(([key,item])=>[key,JSON.stringify(item.payload)]));
+}
+function applyItems(items) {
+  const data={tasks:[],series:[],records:[],settings:{...defaults}};
+  for(const {kind,payload} of items.values()) {
+    if(!payload) continue;
+    if(kind==='settings') data.settings=payload;
+    else data[kind].push(payload);
+  }
+  const oldSettings=JSON.stringify(state.settings);
+  Object.assign(state,data);
+  if(oldSettings!==JSON.stringify(state.settings)&&!state.timer.end&&state.timer.left===state.timer.total) {
+    const {mode,taskId,taskTitle}=state.timer;
+    state.timer={...freshTimer(mode,taskId),taskTitle};
+  }
+}
+function syncStatus(message) {
+  $('syncStatus').textContent=message;
+  $('storage').textContent=message;
+}
+function scheduleSync(profile) {
+  if(profile.busy||profile.scheduled) return;
+  profile.scheduled=setTimeout(()=>{
+    profile.scheduled=null;
+    syncCloud(profile);
+  },350);
+}
+async function syncCloud(profile=cloud) {
+  if(!profile||profile.busy||profile!==cloud) return;
+  profile.busy=true;
+  syncStatus('正在同步…');
+  let succeeded=false;
+  try {
+    const batch=[...profile.pending];
+    for(let i=0;i<batch.length;i+=200) {
+      const chunk=batch.slice(i,i+200);
+      const {error}=await client.from('agenda_items').upsert(
+        chunk.map(([,item])=>({...item,user_id:profile.userId})),
+        {onConflict:'user_id,kind,item_id'}
+      );
+      if(profile!==cloud) return;
+      if(error) throw error;
+      for(const [key,item] of chunk) if(profile.pending.get(key)===item) profile.pending.delete(key);
+      persistCloud(profile);
+    }
+    const items=new Map();
+    const pageSize=500;
+    for(let start=0;;start+=pageSize) {
+      const {data,error}=await client.from('agenda_items').select('kind,item_id,payload')
+        .eq('user_id',profile.userId).order('kind').order('item_id').range(start,start+pageSize-1);
+      if(profile!==cloud) return;
+      if(error) throw error;
+      for(const item of data) items.set(item.kind+':'+item.item_id,item);
+      if(data.length<pageSize) break;
+    }
+    for(const [key,item] of profile.pending) items.set(key,item);
+    const previous=JSON.stringify([...asItems(state)]);
+    applyItems(items);
+    const current=asItems(state);
+    profile.baseline=new Map([...current].map(([key,item])=>[key,JSON.stringify(item.payload)]));
+    if(previous!==JSON.stringify([...current])) render();
+    persistCloud(profile);
+    syncStatus(profile.pending.size?'有待同步的更改':'已同步 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+    succeeded=true;
+  } catch {
+    if(profile===cloud) syncStatus('同步暂未连接。此设备上的更改已保留，稍后会重试。');
+  } finally {
+    profile.busy=false;
+    if(succeeded&&profile===cloud&&profile.pending.size) scheduleSync(profile);
+  }
+}
+function getSaved(storageKey) {
+  try { return JSON.parse(localStorage.getItem(storageKey))||null; } catch { return null; }
+}
+function useSession(session) {
+  if((cloud?.userId||null)===(session?.user.id||null)) return;
+  if(cloud?.scheduled) clearTimeout(cloud.scheduled);
+  if($('taskDialog').open) $('taskDialog').close();
+  if($('settingsDialog').open) $('settingsDialog').close();
+  undo=null;
+  const profile=session?{userId:session.user.id,pending:new Map(),busy:false,scheduled:null}:null;
+  const saved=profile?getSaved(cacheKey(profile)):null;
+  const data=profile?saved?.state:getSaved(key);
+  Object.assign(state,{tasks:[],series:[],records:[],settings:{...defaults},timer:null,streak:0},data||{});
+  if(profile) {
+    profile.pending=new Map((saved?.pending||[]).map(item=>[item.kind+':'+item.item_id,item]));
+    profile.baseline=new Map([...asItems(state)].map(([key,item])=>[key,JSON.stringify(item.payload)]));
+  }
+  cloud=profile;
+  state.timer ||= freshTimer();
+  $('loginForm').hidden=Boolean(cloud);
+  $('cloudActions').hidden=!cloud;
+  updateMigrationButton();
+  $('timerHint').textContent='';
+  render();
+  reconcile();
+  if(cloud) syncCloud();
+  else syncStatus('已退出云端账号。当前显示此浏览器的本地记录。');
+}
+function updateMigrationButton() {
+  const local=getSaved(key);
+  $('migrateLocal').hidden=!cloud||!local||!dataKinds.some(kind=>local[kind]?.length);
+}
+function mergeBackup(backup) {
+  const data=unpackData(backup);
+  const existing=unpackData(state);
+  for(const kind of dataKinds) {
+    const merged=new Map(existing[kind].map(item=>[item.id,item]));
+    for(const item of data[kind]) if(!merged.has(item.id)) merged.set(item.id,item);
+    state[kind]=[...merged.values()];
+  }
+  state.settings=data.settings;
+  if(!state.timer.end&&state.timer.left===state.timer.total) {
+    const {mode,taskId,taskTitle}=state.timer;
+    state.timer={...freshTimer(mode,taskId),taskTitle};
+  }
+  save();
+  render();
+}
+$('openData').onclick=()=>{
+  $('backupStatus').textContent='';
+  updateMigrationButton();
+  $('dataDialog').showModal();
+};
+$('exportBackup').onclick=()=>{
+  const data={version:1,...unpackData(state)};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const link=element('a');
+  link.href=url;
+  link.download='focus-agenda-'+localDate()+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+$('importBackup').onclick=()=>$('backupFile').click();
+$('backupFile').onchange=async event=>{
+  const file=event.target.files[0];
+  if(!file) return;
+  event.target.value='';
+  const profile=cloud;
+  try {
+    if(file.size>5*1024*1024) throw new Error('file too large');
+    const backup=JSON.parse(await file.text());
+    if(backup.version!==1||cloud!==profile) throw new Error('invalid import');
+    mergeBackup(backup);
+    $('backupStatus').textContent='备份已合并。';
+  } catch { $('backupStatus').textContent='导入失败，请选择有效的专注日程备份。'; }
+};
+$('migrateLocal').onclick=()=>{
+  const local=getSaved(key);
+  if(!cloud||!local) return;
+  try {
+    mergeBackup(local);
+    $('backupStatus').textContent='此浏览器的本地记录已合并。';
+  } catch { $('backupStatus').textContent='无法读取此浏览器的本地记录。'; }
+};
+$('syncNow').onclick=()=>syncCloud();
+$('loginForm').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const submit=form.querySelector('button');
+  submit.disabled=true;
+  syncStatus('正在登录…');
+  try {
+    const {data,error}=await client.auth.signInWithPassword({
+      email:form.elements.email.value.trim(),password:form.elements.password.value
+    });
+    if(error) throw error;
+    useSession(data.session);
+  } catch { syncStatus('登录失败，请检查邮箱、密码和网络连接。'); }
+  finally { form.elements.password.value=''; submit.disabled=false; }
+};
+$('logout').onclick=async()=>{
+  await syncCloud();
+  if(cloud?.pending.size&&!confirm('还有更改等待同步。退出后，它们会保存在此设备，等你下次登录再同步。确定退出？')) return;
+  const {error}=await client.auth.signOut({scope:'local'});
+  if(error) syncStatus('退出失败，请重试。');
+  else useSession(null);
+};
+async function initCloud() {
+  if(!syncConfig.url||location.protocol==='file:') {
+    $('syncStatus').textContent='当前使用本地存储。可用备份文件迁移数据。';
+    return;
+  }
+  try {
+    const script=element('script');
+    script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    await new Promise((resolve,reject)=>{
+      script.onload=resolve;
+      script.onerror=reject;
+      document.head.append(script);
+    });
+    client=window.supabase.createClient(syncConfig.url,syncConfig.publishableKey);
+    const {data,error}=await client.auth.getSession();
+    if(error) throw error;
+    if(data.session) useSession(data.session);
+    else {
+      $('loginForm').hidden=false;
+      $('syncStatus').textContent='用同一个账号登录，即可在不同设备查看同一份记录。';
+    }
+    client.auth.onAuthStateChange((_event,session)=>setTimeout(()=>useSession(session),0));
+    setInterval(()=>{if(!document.hidden) syncCloud();},15000);
+    window.addEventListener('online',()=>syncCloud());
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) syncCloud();});
+  } catch {
+    $('syncStatus').textContent='暂时无法连接登录服务，请联网后刷新重试。';
+  }
+}
 setInterval(pulse,250);
 document.addEventListener('visibilitychange',pulse);
 reconcile();
 render();
+initCloud();
 </script>
 </body>
 </html>
